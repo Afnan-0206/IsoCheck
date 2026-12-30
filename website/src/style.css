@@ -990,7 +990,7 @@ tbody td strong {
 .blueprint-viewport {
   position: relative;
   height: 280px;
-  background: radial-gradient(circle at center, rgba(30, 37, 56, 0.4) 0%, rgba(10, 13, 20, 0.95) 100%);
+  background: radial-gradient(circle at center, rgba(64, 58, 48, 0.4) 0%, rgba(27, 25, 21, 0.95) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1516,7 +1516,7 @@ tbody td strong {
   position: relative;
   flex: 1;
   min-height: 440px;
-  background: radial-gradient(circle at center, #101422 0%, #080a11 100%);
+  background: radial-gradient(circle at center, #302d27 0%, #1b1915 100%);
   overflow: hidden;
 }
 
@@ -1558,7 +1558,7 @@ tbody td strong {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: rgba(16, 20, 32, 0.9);
+  background: rgba(41, 38, 33, 0.95);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   padding: 6px 12px;
