@@ -1909,3 +1909,17 @@ tbody td strong {
 /* Visible keyboard focus and reduced motion in the playground and navigation. */
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+
+/* Evidence-first workspace: neutral paper and charcoal, restrained amber. */
+.check-steps,.home-step-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.check-steps>div{border:1px solid var(--border-subtle);background:var(--bg-primary);padding:14px;border-radius:8px;display:grid;gap:4px}
+.check-steps b{font-size:.85rem;color:var(--accent)}
+.check-steps span,.sample-description{font-size:.88rem;color:var(--text-secondary)}
+.check-summary{background:var(--bg-secondary);border-left:4px solid var(--accent);padding:14px 18px;margin:12px 0 18px;font-weight:600;overflow-wrap:anywhere}
+.workspace-grid>*{min-width:0}
+.panel-toolbar,.panel-btn-group,.viz-tabs{flex-wrap:wrap}
+.viz-content-container{overflow:auto;min-width:0;overflow-wrap:anywhere}
+button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:760px){.check-steps,.home-step-grid{grid-template-columns:1fr}.workspace-grid{grid-template-columns:minmax(0,1fr)}.editor-textarea{min-height:280px}.workspace-header{align-items:flex-start;flex-wrap:wrap}.container{padding:0 14px}.panel-btn-group{gap:6px}.sample-chips{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
