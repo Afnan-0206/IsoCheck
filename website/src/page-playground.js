@@ -123,7 +123,7 @@ export function renderPlayground() {
                 <div style="margin-bottom: 12px; color: var(--text-dim);">${icons.graph}</div>
                 <span style="font-family: var(--font-mono); font-size: 0.88rem; color: var(--text-secondary);">Awaiting Transaction Trace</span>
                 <p style="font-size: 0.8rem; margin-top: 6px; max-width: 340px;">
-                  Choose a test history from the bar above or paste your JSONL operations, then click <strong>Run Check</strong>.
+                  Choose a sample above or paste your own JSONL history, then click <strong>Run Check</strong>. A clean result means no supported anomaly was observed in this history, not that your database is bug-free.
                 </p>
               </div>
             </div>
@@ -235,7 +235,7 @@ export function renderPlayground() {
   function executeCheck() {
     const raw = editor.value.trim();
     if (!raw) {
-      vizViewport.innerHTML = '<div style="padding: 24px; color: var(--invalid); font-family: var(--font-mono);">Error: No JSONL history entered.</div>';
+      vizViewport.innerHTML = '<div style="padding: 24px; color: var(--invalid); font-family: var(--font-mono);">No history entered yet. Pick an example above or paste your JSONL history to begin.</div>';
       return;
     }
 

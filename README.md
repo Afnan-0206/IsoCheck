@@ -2,7 +2,6 @@
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17.2-blue.svg)](https://www.postgresql.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Live on Cloudflare](https://img.shields.io/badge/Live%20App-isocheck.pages.dev-orange?logo=cloudflare)](https://isocheck.pages.dev/)
 [![Web Playground](https://img.shields.io/badge/Web%20Playground-Open%20Tool-amber.svg)](https://isocheck.pages.dev/#/playground)
 
@@ -12,6 +11,18 @@
 IsoCheck is a high-performance black-box transactional isolation checker implemented in **C++20** with a **Python 3.12** workload harness. It infers dependency graphs from client-observed transaction histories and detects isolation anomalies via strongly connected component (SCC) and minimal cycle search.
 
 ---
+
+## Start here
+
+IsoCheck is a tool for database engineers and researchers investigating transaction isolation anomalies in recorded client histories. It reconstructs dependency edges and produces concrete witnesses, rather than inspecting server locks.
+
+- **Explore:** Open the [browser playground](https://isocheck.pages.dev/#/playground), choose a sample, run the checker and inspect the graph, waterfall or report.
+- **Verify a trace:** Build the C++ CLI and pass a local JSONL file as its positional argument. Start with the included clean fixture.
+- **Generate a trace:** Use the Python workload runner against a disposable PostgreSQL test database; do not run test workloads on production data.
+
+A `VALID` verdict means no supported anomaly was detected in the observed, well-formed trace; it does not certify a database or a particular isolation level. Read [scope and limitations](docs/LIMITATIONS.md) before interpreting results.
+
+Development checks: `ctest --test-dir build --output-on-failure`, `pytest tests/test_workload.py tests/test_elle_convert.py`. The browser code lives in [website/](website/); the CLI and checking engine live in [cli/](cli/) and [core/](core/).
 
 ## 🚀 Quick User Guide: How to Use IsoCheck (Simple & Fast)
 
@@ -41,8 +52,8 @@ When multiple users or services update a database at the exact same millisecond,
 
 ---
 
-### Method 2: Test Your Own Live Database (PostgreSQL, CockroachDB, TiDB)
-If you run a live database and want to test it:
+### Method 2: Generate a History with the PostgreSQL Test Harness
+Use a dedicated, disposable PostgreSQL database with the harness tables configured. The runner generates writes; do not target a production database.
 
 1. **Clone and build the CLI:**
    ```bash
@@ -52,15 +63,14 @@ If you run a live database and want to test it:
    ```
 2. **Run a test workload against PostgreSQL:**
    ```bash
-   python harness/run_campaign.py \
-     --engine postgres \
-     --isolation read_committed \
+   python harness/runner.py \
+     --isolation "READ COMMITTED" \
      --clients 8 \
-     --txns-per-client 500 \
+     --txns 500 \
      --output my_run.jsonl
    ```
 3. **Inspect the results:**
-   - **In your terminal:** `./build/cli/isocheck --input my_run.jsonl`
+   - **In your terminal:** `./build/cli/isocheck my_run.jsonl`
    - **Or in your browser:** Drag and drop `my_run.jsonl` directly into the [Live Web Playground](https://isocheck.pages.dev/#/playground) for an instant visual dependency graph!
 
 ---
@@ -304,7 +314,7 @@ python harness/buggy_runner.py \
 ```
 
 ### Differential Testing with Elle
-Histories are validated differentially against Jepsen's Clojure-based **Elle** engine (`elle.list-append/check`) using the `tests/elle/` converter and runner to guarantee theoretical conformance.
+Histories are validated differentially against Jepsen's Clojure-based **Elle** engine (`elle.list-append/check`) using the `tests/elle/` converter and runner to compare the checker against a reference implementation.
 
 ---
 
@@ -323,5 +333,6 @@ Histories are validated differentially against Jepsen's Clojure-based **Elle** e
 
 ---
 
-## License
-MIT License. See [LICENSE](LICENSE) for details.
+## License status
+
+The repository does not currently include a standalone license file. Confirm the applicable license with the project owner before redistributing the code.

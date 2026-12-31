@@ -15,24 +15,24 @@
 
 :root {
   /* Surface & Background Palettes */
-  --bg-void: #06080d;
-  --bg-primary: #0a0d14;
-  --bg-secondary: #101420;
-  --bg-surface: #151a2a;
-  --bg-elevated: #1c2236;
-  --bg-glass: rgba(16, 20, 32, 0.85);
+  --bg-void: #181714;
+  --bg-primary: #201e1a;
+  --bg-secondary: #292621;
+  --bg-surface: #302d27;
+  --bg-elevated: #38352e;
+  --bg-glass: rgba(41, 38, 33, 0.96);
 
   /* Hairlines & Borders */
   --border-hairline: rgba(255, 255, 255, 0.06);
-  --border-subtle: #1c2336;
-  --border-medium: #27314b;
-  --border-bright: #3c496e;
+  --border-subtle: #464139;
+  --border-medium: #575147;
+  --border-bright: #72695b;
 
   /* Typography */
-  --text-primary: #f0f3fa;
-  --text-secondary: #9ca6bd;
-  --text-muted: #5a647d;
-  --text-dim: #3d4559;
+  --text-primary: #f7f3eb;
+  --text-secondary: #d3c9b8;
+  --text-muted: #a99f8f;
+  --text-dim: #988e7e;
 
   /* Semantic Telemetry Colors */
   --accent: #e59f3b;               /* IsoCheck Signature Amber */
@@ -57,7 +57,7 @@
   --purple-adya: #a855f7;          /* Theoretical Formalism */
   --purple-bg: rgba(168, 85, 247, 0.10);
 
-  --code-bg: #07090e;
+  --code-bg: #1b1915;
   --code-selection: rgba(229, 159, 59, 0.25);
 
   /* Fonts */
@@ -80,9 +80,9 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.65);
-  --glow-amber: 0 0 20px rgba(229, 159, 59, 0.15);
-  --glow-crimson: 0 0 20px rgba(239, 68, 68, 0.18);
-  --glow-emerald: 0 0 20px rgba(16, 185, 129, 0.15);
+  --glow-amber: none;
+  --glow-crimson: none;
+  --glow-emerald: none;
 }
 
 html {
@@ -990,7 +990,7 @@ tbody td strong {
 .blueprint-viewport {
   position: relative;
   height: 280px;
-  background: radial-gradient(circle at center, rgba(30, 37, 56, 0.4) 0%, rgba(10, 13, 20, 0.95) 100%);
+  background: radial-gradient(circle at center, rgba(64, 58, 48, 0.4) 0%, rgba(27, 25, 21, 0.95) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1516,7 +1516,7 @@ tbody td strong {
   position: relative;
   flex: 1;
   min-height: 440px;
-  background: radial-gradient(circle at center, #101422 0%, #080a11 100%);
+  background: radial-gradient(circle at center, #302d27 0%, #1b1915 100%);
   overflow: hidden;
 }
 
@@ -1558,7 +1558,7 @@ tbody td strong {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: rgba(16, 20, 32, 0.9);
+  background: rgba(41, 38, 33, 0.95);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xs);
   padding: 6px 12px;
@@ -1905,3 +1905,7 @@ tbody td strong {
   }
 }
 
+
+/* Visible keyboard focus and reduced motion in the playground and navigation. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
