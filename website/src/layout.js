@@ -30,7 +30,7 @@ export function renderLayout(mainContent) {
           <div class="nav-telemetry-pill" id="nav-telemetry" title="Single-threaded C++20 Core compiled to WebAssembly">
             <span class="pulse-dot active"></span>
             <span class="telemetry-label">CORE</span>
-            <span class="telemetry-val">WASM / 142k tps</span>
+            <span class="telemetry-val">Browser WASM</span>
           </div>
         </div>
 
@@ -86,7 +86,7 @@ export function renderLayout(mainContent) {
             <p class="footer-desc">
               Black-box transactional isolation checker for SQL engines and distributed stores.
               Implements Adya weak consistency theory (1999) and Kingsbury/Alvaro Elle list-append invariants (2020)
-              with sub-millisecond Tarjan cycle witnesses.
+              for supported list-append anomaly checks.
             </p>
             <div class="footer-meta-tags">
               <span class="tech-chip">C++20</span>
@@ -99,8 +99,8 @@ export function renderLayout(mainContent) {
           <div class="footer-col">
             <div class="footer-heading">Platform</div>
             <ul class="footer-list">
-              <li><a href="https://isocheck.pages.dev/#/playground">Web Playground (Cloudflare)</a></li>
-              <li><a href="#/docs#cli-usage">CLI & Native Daemon</a></li>
+              <li><a href="#/playground">Web Playground (Cloudflare)</a></li>
+              <li><a href="#/docs#cli-usage">CLI</a></li>
               <li><a href="#/docs#jsonl-format">JSONL Specification</a></li>
               <li><a href="#/docs#pipeline">Checking Engine Pipeline</a></li>
             </ul>
@@ -130,7 +130,7 @@ export function renderLayout(mainContent) {
 
         <div class="footer-bottom">
           <div class="footer-bottom-left">
-            <span>&copy; 2026 IsoCheck Systems. Deployed at <a href="https://isocheck.pages.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-weight: 500;">isocheck.pages.dev</a>. MIT License. Client-side execution; zero data transmission.</span>
+            <span>&copy; 2026 IsoCheck Systems. Deployed at <a href="https://isocheck.pages.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-weight: 500;">isocheck.pages.dev</a>. MIT License. Checker input is processed locally in the browser.</span>
           </div>
           <div class="footer-bottom-right">
             <a href="https://isocheck.pages.dev/" class="footer-link" style="color: var(--accent);">
