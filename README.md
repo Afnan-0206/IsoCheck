@@ -40,9 +40,9 @@ For local web development: `cd website && npm ci && npm run dev` (bundled WASM a
 ## 🚀 Quick User Guide: How to Use IsoCheck (Simple & Fast)
 
 ### What does IsoCheck do? (In Plain English)
-When multiple users or services update a database at the exact same millisecond, concurrent transactions can clash. If the database engine has concurrency or isolation bugs, updates can get silently overwritten (Dirty Writes), uncommitted edits can leak into reports (Dirty Reads), or transactions can see impossible circular states (Circular Flow).
+When database transactions overlap, the isolation model determines which operations and observations are allowed. If the database engine has concurrency or isolation bugs, updates can get silently overwritten (Dirty Writes), uncommitted edits can leak into reports (Dirty Reads), or transactions can see impossible circular states (Circular Flow).
 
-**IsoCheck** checks whether your database actually kept its consistency promises. You don't need root access, database server logs, or lock tables—it works purely from client-side observations ("black box").
+**IsoCheck** checks a recorded list-append history for supported isolation and data anomalies. It cannot certify a database or infer all isolation guarantees from a finite trace. You don't need root access, database server logs, or lock tables—it works purely from client-side observations ("black box").
 
 ---
 
