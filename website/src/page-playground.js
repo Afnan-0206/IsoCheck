@@ -89,7 +89,7 @@ export function renderPlayground() {
               <div class="viz-tabs">
                 <button class="viz-tab-btn" aria-pressed="false" data-view="graph" id="tab-graph">
                   ${icons.graph}
-                  <span>Dependency Graph</span>
+                  <span>Witness graph</span>
                 </button>
                 <button class="viz-tab-btn" aria-pressed="false" data-view="timeline" id="tab-timeline">
                   ${icons.timeline}
@@ -605,7 +605,7 @@ export function renderPlayground() {
             <p class="anomaly-desc-text">${escapeHtml(a.description || 'Observed execution order violates serial dependency semantics.')}</p>
             ${a.cycle ? `
               <div style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">Returned Cycle Witness:</div>
-              <div class="witness-block">${escapeHtml(Array.isArray(a.cycle) ? a.cycle.map(t => `T${t}`).join(' → ') : JSON.stringify(a.cycle))}</div>
+              <div class="witness-block">${escapeHtml(Array.isArray(a.cycle) ? a.cycle.map(t => `T${t}`).join(' → ') : String(a.cycle))}</div>
             ` : ''}
             ${a.involved_txns ? `
               <div style="margin-top: 8px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted);">
