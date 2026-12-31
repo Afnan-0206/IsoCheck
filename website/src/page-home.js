@@ -17,37 +17,26 @@ export function renderHome() {
               <span>DEPLOYED ON CLOUDFLARE: <a href="https://isocheck.pages.dev/" style="color: var(--accent); font-weight: 600;">ISOCHECK.PAGES.DEV</a></span>
             </div>
             <h1 class="hero-title">
-              Detect isolation anomalies via <span class="text-accent">graph cycle witnesses</span>
+              Find transaction isolation bugs <span class="text-accent">from recorded histories.</span>
             </h1>
             <p class="hero-subtitle">
-              IsoCheck inspects client-observed transaction histories to reconstruct per-key version orders,
-              synthesize directed dependency graphs, and prove consistency violations using iterative Tarjan SCCs.
-              Zero access to internal database engine logs or lock tables required.
+              Paste a client-observed JSONL transaction trace, run the C++ checker in your browser, and inspect evidence of supported isolation anomalies. No database server access is required. A clean trace is not a certification.
             </p>
             <div class="hero-cta-group">
-              <a href="https://isocheck.pages.dev/#/playground" class="btn btn-primary" id="hero-try-btn">
+              <a href="#/playground" class="btn btn-primary" id="hero-try-btn">
                 ${icons.play}
                 <span>Open Web Playground</span>
               </a>
-              <a href="https://isocheck.pages.dev/#/docs" class="btn btn-secondary" id="hero-docs-btn">
+              <a href="#/docs" class="btn btn-secondary" id="hero-docs-btn">
                 ${icons.book}
                 <span>Read Simple Guide &amp; Docs</span>
               </a>
             </div>
 
             <div class="hero-metrics-bar">
-              <div class="metric-item">
-                <span class="metric-val accent">142,800</span>
-                <span class="metric-lbl">Txn / Sec (Single Core)</span>
-              </div>
-              <div class="metric-item">
-                <span class="metric-val valid">&lt; 0.8 ms</span>
-                <span class="metric-lbl">SCC Cycle Latency (10k ops)</span>
-              </div>
-              <div class="metric-item">
-                <span class="metric-val cyan">44.2 MB</span>
-                <span class="metric-lbl">Peak RSS @ 100k Events</span>
-              </div>
+              <div class="metric-item"><span class="metric-val accent">01</span><span class="metric-lbl">Choose a fixture or import</span></div>
+              <div class="metric-item"><span class="metric-val valid">02</span><span class="metric-lbl">Run local C++ engine</span></div>
+              <div class="metric-item"><span class="metric-val cyan">03</span><span class="metric-lbl">Read witness evidence</span></div>
             </div>
           </div>
 
@@ -56,7 +45,7 @@ export function renderHome() {
             <div class="blueprint-header">
               <div class="blueprint-title">
                 ${icons.graph}
-                <span>Live Dependency Graph Inspector</span>
+                <span>Illustrated dependency examples</span>
               </div>
               <div class="blueprint-selector" id="bp-selector">
                 <button class="blueprint-tab active" data-scenario="clean">Clean</button>
@@ -73,10 +62,10 @@ export function renderHome() {
             <div class="blueprint-footer">
               <div id="bp-verdict-text">
                 <span class="anomaly-badge badge-clean">VALID</span>
-                <span style="margin-left: 8px; color: var(--text-secondary);" id="bp-sub-text">Acyclic dependency graph. Strictly serializable execution order.</span>
+                <span style="margin-left: 8px; color: var(--text-secondary);" id="bp-sub-text">Illustrative clean example; not a live checker verdict.</span>
               </div>
-              <a href="https://isocheck.pages.dev/#/playground" class="btn btn-ghost btn-sm" id="bp-inspect-btn">
-                Inspect at isocheck.pages.dev &rarr;
+              <a href="#/playground" class="btn btn-ghost btn-sm" id="bp-inspect-btn">
+                Run the real checker &rarr;
               </a>
             </div>
           </div>
@@ -85,7 +74,7 @@ export function renderHome() {
 
       <!-- Simple Beginner User Guide Section -->
       <section style="margin-top: 52px;">
-        <div class="card card-elevated" style="border-color: rgba(229, 159, 59, 0.35); background: linear-gradient(180deg, rgba(229, 159, 59, 0.05) 0%, rgba(16, 20, 32, 0.95) 100%);">
+        <div class="card card-elevated" style="border-color: rgba(229, 159, 59, 0.35); background: var(--bg-primary);">
           <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
             <div>
               <span class="section-tag" style="margin-bottom: 4px;">Zero-Setup User Guide</span>
@@ -94,13 +83,13 @@ export function renderHome() {
                 No installation needed. The checker runs 100% inside your browser at <a href="https://isocheck.pages.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-weight: 500;">https://isocheck.pages.dev/</a>.
               </p>
             </div>
-            <a href="https://isocheck.pages.dev/#/playground" class="btn btn-primary btn-sm">
+            <a href="#/playground" class="btn btn-primary btn-sm">
               ${icons.play}
               <span>Try It Live on Cloudflare</span>
             </a>
           </div>
 
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;">
+          <div class="home-step-grid">
             <div style="background: var(--bg-void); border: 1px solid var(--border-subtle); padding: 18px; border-radius: var(--radius-sm);">
               <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent); font-weight: 700; margin-bottom: 8px;">STEP 1 &bull; PICK OR PASTE</div>
               <h4 style="margin-bottom: 6px; font-size: 0.95rem;">Select a Test History</h4>
@@ -262,7 +251,7 @@ export function renderHome() {
                 <td class="status-cell permitted">Permitted</td>
               </tr>
               <tr>
-                <td><strong>Strict Serializability (SSI)</strong></td>
+                <td><strong>Serializable isolation (SSI)</strong></td>
                 <td><code class="code-inline">PL-3 (1SR)</code></td>
                 <td class="status-cell prevented">Prevented</td>
                 <td class="status-cell prevented">Prevented</td>
@@ -320,7 +309,7 @@ cmake --build build -j$(nproc)
 // Live interactive Adya dependency blueprint scenarios
 const scenarios = {
   clean: {
-    badge: '<span class="anomaly-badge badge-clean">VALID (Strict Serial)</span>',
+    badge: '<span class="anomaly-badge badge-clean">ILLUSTRATIVE CLEAN</span>',
     desc: 'Acyclic dependency graph. Topological sort yields valid serial execution: T1 &rarr; T2 &rarr; T3.',
     svg: `
       <svg viewBox="0 0 460 220" width="100%" height="100%" style="overflow: visible;">
