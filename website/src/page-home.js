@@ -108,9 +108,9 @@ export function renderHome() {
 
             <div style="background: var(--bg-void); border: 1px solid var(--border-subtle); padding: 18px; border-radius: var(--radius-sm);">
               <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--info-cyan); font-weight: 700; margin-bottom: 8px;">STEP 3 &bull; SEE RESULTS</div>
-              <h4 style="margin-bottom: 6px; font-size: 0.95rem;">View Graph &amp; Timeline</h4>
+              <h4 style="margin-bottom: 6px; font-size: 0.95rem;">Review report and evidence</h4>
               <p style="font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; margin: 0;">
-                See whether your history is <span style="color: var(--valid); font-weight: 600;">VALID</span> or has bugs. Switch between the <strong>Dependency Graph</strong> and <strong>Timeline Waterfall</strong>!
+                Read the checker verdict for this trace. Inspect the returned witness and timeline; the absence of a supported anomaly does not certify the database.
               </p>
             </div>
           </div>
