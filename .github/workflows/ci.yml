@@ -47,3 +47,14 @@ jobs:
 
       - name: Test Anomaly Verification on Clean History
         run: ./build/cli/isocheck tests/fixtures/clean_serial.jsonl
+
+      - name: Set up Node for website validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked website dependencies
+        run: npm --prefix website ci --no-audit --no-fund
+      - name: Run browser-input and real WASM fixture tests
+        run: npm --prefix website test
+      - name: Build website
+        run: npm --prefix website run build

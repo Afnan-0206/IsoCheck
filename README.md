@@ -16,7 +16,7 @@ IsoCheck is a high-performance black-box transactional isolation checker impleme
 
 IsoCheck is a tool for database engineers and researchers investigating transaction isolation anomalies in recorded client histories. It reconstructs dependency edges and produces concrete witnesses, rather than inspecting server locks.
 
-- **Explore:** Open the [browser playground](https://isocheck.pages.dev/#/playground), choose a sample, run the checker and inspect the graph, waterfall or report.
+- **Explore:** Open the [browser playground](https://isocheck.pages.dev/#/playground), choose a clean or anomalous sample, read its description, then run the checker. Start with the verdict and inspect the witness graph (engine-returned cycles only) or timeline. Paste or upload your own JSONL history when ready.
 - **Verify a trace:** Build the C++ CLI and pass a local JSONL file as its positional argument. Start with the included clean fixture.
 - **Generate a trace:** Use the Python workload runner against a disposable PostgreSQL test database; do not run test workloads on production data.
 
@@ -24,12 +24,25 @@ A `VALID` verdict means no supported anomaly was detected in the observed, well-
 
 Development checks: `ctest --test-dir build --output-on-failure`, `pytest tests/test_workload.py tests/test_elle_convert.py`. The browser code lives in [website/](website/); the CLI and checking engine live in [cli/](cli/) and [core/](core/).
 
+### Example trace
+
+Create a JSONL file with one event per line. A minimal completed append transaction:
+
+```jsonl
+{"index":0,"type":"invoke","process":0,"f":"txn","value":[["append",1,42]],"time":0}
+{"index":1,"type":"ok","process":0,"f":"txn","value":[["append",1,42]],"time":100}
+```
+
+The browser accepts complete paired transaction events with safe-integer indices, process IDs, timestamps, keys and values. It rejects malformed, incomplete, duplicate-index and unsupported input before running the checker; limits are 1 MiB and 2,000 events. Use the native CLI for larger traces and int64 values. A clean verdict means **no supported anomaly detected**; indeterminate outcomes limit confidence. The witness graph uses the engine's returned cycles, not a fabricated complete dependency graph. See [limitations](docs/LIMITATIONS.md).
+
+For local web development: `cd website && npm ci && npm run dev` (bundled WASM assets). Use `npm run build` to build the static site.
+
 ## 🚀 Quick User Guide: How to Use IsoCheck (Simple & Fast)
 
 ### What does IsoCheck do? (In Plain English)
-When multiple users or services update a database at the exact same millisecond, concurrent transactions can clash. If the database engine has concurrency or isolation bugs, updates can get silently overwritten (Dirty Writes), uncommitted edits can leak into reports (Dirty Reads), or transactions can see impossible circular states (Circular Flow).
+When database transactions overlap, the isolation model determines which operations and observations are allowed. If the database engine has concurrency or isolation bugs, updates can get silently overwritten (Dirty Writes), uncommitted edits can leak into reports (Dirty Reads), or transactions can see impossible circular states (Circular Flow).
 
-**IsoCheck** checks whether your database actually kept its consistency promises. You don't need root access, database server logs, or lock tables—it works purely from client-side observations ("black box").
+**IsoCheck** checks a recorded list-append history for supported isolation and data anomalies. It cannot certify a database or infer all isolation guarantees from a finite trace. You don't need root access, database server logs, or lock tables—it works purely from client-side observations ("black box").
 
 ---
 

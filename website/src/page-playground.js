@@ -1,6 +1,6 @@
 /// page-playground.js - Next-Level Interactive JSONL Checker & Visualizer.
 /// Features:
-/// 1. Interactive SVG Dependency Graph Engine with cycle witness highlighting
+/// 1. Interactive SVG Witness Graph Engine with cycle witness highlighting
 /// 2. Concurrent Execution Timeline (Waterfall swimlane view)
 /// 3. Formal Verification Report with Adya anomaly classification
 /// 4. Pro editor with live telemetry counters, JSONL formatter, and hotkeys
@@ -8,6 +8,7 @@
 import { renderLayout } from './layout.js';
 import { icons } from './icons.js';
 import { samples } from './samples.js';
+import { inspectHistory, witnessEdges, MAX_BYTES } from './history-input.js';
 import { loadWasm, checkHistory, isLoaded, onStatusChange } from './wasm-loader.js';
 
 export function renderPlayground() {
@@ -17,9 +18,9 @@ export function renderPlayground() {
         <!-- Workspace Header -->
         <div class="workspace-header">
           <div class="workspace-title-group">
-            <h1>Transaction Checker &amp; Graph Visualizer</h1>
+            <h1>Check a transaction history</h1>
             <p>
-              Inspect client-observed JSONL histories. WebAssembly executes the C++20 Tarjan cycle detector locally in your browser.
+              Find isolation anomalies in a recorded database transaction history. The real C++ checker runs locally through WebAssembly.
             </p>
           </div>
           <div class="workspace-telemetry-badge" id="wasm-status-badge">
@@ -34,26 +35,20 @@ export function renderPlayground() {
           <div class="sample-chips" id="sample-chips"></div>
         </div>
 
-        <!-- Simple User Guide Callout -->
-        <div style="background: rgba(229, 159, 59, 0.08); border: 1px solid rgba(229, 159, 59, 0.25); border-radius: var(--radius-sm); padding: 8px 14px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; color: var(--text-secondary); flex-wrap: wrap; gap: 8px;">
-          <div>
-            <strong style="color: var(--accent);">Quick User Guide:</strong>
-            <span>1. Pick a test history above &bull; 2. Click <strong>Run Check</strong> (<kbd>Ctrl+↵</kbd>) &bull; 3. Inspect the graph and waterfall timeline on the right!</span>
-          </div>
-          <div>
-            <a href="https://isocheck.pages.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--accent); font-family: var(--font-mono); font-size: 0.74rem;">
-              isocheck.pages.dev ${icons.externalLink}
-            </a>
-          </div>
+        <div class="check-steps">
+          <div><b>1 · Choose input</b><span>Try the clean example, or upload a JSONL trace.</span></div>
+          <div><b>2 · Run checker</b><span>Review the selected example, then run the real engine.</span></div>
+          <div><b>3 · Read evidence</b><span>Start with the verdict; inspect the returned witness and timeline.</span></div>
         </div>
-
+        <p id="sample-description" class="sample-description" aria-live="polite"></p>
+        <div id="check-summary" class="check-summary" role="status" aria-live="polite">Ready for a trace.</div>
         <!-- Split Workspace Grid -->
         <div class="workspace-grid">
           <!-- Left Panel: Input History & Editor -->
           <div class="panel-container">
             <div class="panel-toolbar">
               <div class="panel-heading-group">
-                <span class="panel-heading">Input Stream (JSONL)</span>
+                <span class="panel-heading">History input (JSONL)</span>
                 <span class="panel-meta-counter" id="editor-counter">0 events</span>
               </div>
               <div class="panel-btn-group">
@@ -62,9 +57,9 @@ export function renderPlayground() {
                   <span>Upload</span>
                   <input type="file" accept=".jsonl,.json,.txt" id="file-input" />
                 </label>
-                <button class="btn btn-ghost btn-sm" id="format-btn" title="Clean and format JSON lines">
+                <button class="btn btn-ghost btn-sm" id="format-btn" title="Trim blank lines and surrounding whitespace without changing numeric values">
                   ${icons.terminal}
-                  <span>Format</span>
+                  <span>Trim</span>
                 </button>
                 <button class="btn btn-primary btn-sm" id="check-btn" disabled>
                   ${icons.play}
@@ -77,8 +72,8 @@ export function renderPlayground() {
             <div class="editor-wrapper">
               <textarea
                 class="editor-textarea"
-                id="editor"
-                placeholder="// Paste JSONL history here or select a sample above..."
+                id="editor" aria-label="Transaction history JSONL"
+                placeholder="Paste JSONL history here or select an example above..."
                 spellcheck="false"
               ></textarea>
               <div class="editor-statusbar">
@@ -92,22 +87,22 @@ export function renderPlayground() {
           <div class="panel-container">
             <div class="panel-toolbar">
               <div class="viz-tabs">
-                <button class="viz-tab-btn active" data-view="graph" id="tab-graph">
+                <button class="viz-tab-btn" aria-pressed="false" data-view="graph" id="tab-graph">
                   ${icons.graph}
-                  <span>Dependency Graph</span>
+                  <span>Witness graph</span>
                 </button>
-                <button class="viz-tab-btn" data-view="timeline" id="tab-timeline">
+                <button class="viz-tab-btn" aria-pressed="false" data-view="timeline" id="tab-timeline">
                   ${icons.timeline}
-                  <span>Timeline Waterfall</span>
+                  <span>Timeline</span>
                 </button>
-                <button class="viz-tab-btn" data-view="report" id="tab-report">
+                <button class="viz-tab-btn active" aria-pressed="true" data-view="report" id="tab-report">
                   ${icons.shield}
-                  <span>Verdict Report</span>
+                  <span>Report</span>
                 </button>
               </div>
 
               <div class="panel-btn-group">
-                <button class="btn btn-ghost btn-sm" id="copy-report-btn" title="Copy verification markdown report">
+                <button class="btn btn-ghost btn-sm" id="copy-report-btn" disabled title="Copy verification markdown report">
                   ${icons.copy}
                   <span>Copy Report</span>
                 </button>
@@ -147,7 +142,21 @@ export function renderPlayground() {
   const editorStatsLeft = document.getElementById('editor-stats-left');
   const copyReportBtn = document.getElementById('copy-report-btn');
 
-  let activeView = 'graph';
+  let activeView = 'report';
+  const summary = document.getElementById('check-summary');
+  const description = document.getElementById('sample-description');
+  let generation = 0;
+  let disposed = false;
+  function invalidate(message = 'Input changed. Run check to update the report.') {
+    lastCheckResult = null; parsedTransactions = []; copyReportBtn.disabled = true;
+    summary.textContent = message;
+    vizViewport.textContent = message;
+  }
+  function selectTab(view) {
+    activeView = view;
+    document.querySelectorAll('.viz-tab-btn').forEach(t => { const active = t.dataset.view === view; t.classList.toggle('active',active); t.setAttribute('aria-pressed',String(active)); });
+    renderActiveView();
+  }
   let lastCheckResult = null;
   let parsedTransactions = [];
   let zoomLevel = 1;
@@ -155,26 +164,27 @@ export function renderPlayground() {
   // Render Sample Chips
   samples.forEach((s, idx) => {
     const chip = document.createElement('button');
-    chip.className = `sample-chip ${idx === 1 ? 'active' : ''}`;
+    chip.className = `sample-chip ${idx === 0 ? 'active' : ''}`;
     chip.dataset.sampleId = s.id;
     chip.textContent = s.label;
     chip.title = s.description;
+    chip.setAttribute('aria-pressed',String(idx === 0));
 
     chip.addEventListener('click', () => {
-      editor.value = s.content;
-      sampleChips.querySelectorAll('.sample-chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
+      generation++; editor.value = s.content;
+      invalidate(); description.textContent = s.description;
+      sampleChips.querySelectorAll('.sample-chip').forEach(c => { c.classList.remove('active'); c.setAttribute('aria-pressed','false'); });
+      chip.classList.add('active'); chip.setAttribute('aria-pressed','true');
       updateEditorStats();
-      if (isLoaded()) {
-        executeCheck();
-      }
+
     });
     sampleChips.appendChild(chip);
   });
 
   // Set default sample (G0)
-  if (samples[1]) {
-    editor.value = samples[1].content;
+  if (samples[0]) {
+    editor.value = samples[0].content;
+    description.textContent = samples[0].description;
     updateEditorStats();
   }
 
@@ -184,7 +194,7 @@ export function renderPlayground() {
     const lines = text.split('\n').filter(l => l.trim().length > 0 && !l.trim().startsWith('#'));
     const bytes = new Blob([text]).size;
     editorCounter.textContent = `${lines.length} events`;
-    editorStatsLeft.textContent = `Lines: ${text.split('\n').length} | Valid Events: ${lines.length} | Size: ${formatBytes(bytes)}`;
+    editorStatsLeft.textContent = `Lines: ${text.split('\n').length} | Candidate events: ${lines.length} | Size: ${formatBytes(bytes)}`;
   }
 
   function formatBytes(bytes) {
@@ -192,30 +202,22 @@ export function renderPlayground() {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
 
-  editor.addEventListener('input', updateEditorStats);
+  editor.addEventListener('input', () => { generation++; updateEditorStats(); invalidate(); description.textContent = ''; sampleChips.querySelectorAll('.sample-chip').forEach(c => {c.classList.remove('active'); c.setAttribute('aria-pressed','false');}); });
 
   // WASM Lifecycle
   onStatusChange((state, message) => {
     wasmDot.className = `pulse-dot ${state === 'ready' ? 'active' : (state === 'error' ? 'error' : 'loading')}`;
     wasmMsg.textContent = state === 'ready' ? 'C++20 Engine Ready (WASM)' : message;
-    if (state === 'ready') {
-      checkBtn.disabled = false;
-      // Auto-check default sample
-      if (editor.value.trim().length > 0) {
-        executeCheck();
-      }
-    }
+    checkBtn.disabled = state !== 'ready';
+    if (state === 'error') invalidate('Checker unavailable. Reload the page to retry.');
   });
 
-  loadWasm().catch(() => {});
+  loadWasm().then(() => { if (!disposed) { wasmDot.className = 'pulse-dot active'; wasmMsg.textContent = 'Checker ready'; checkBtn.disabled = false; } }).catch(() => {});
 
   // Tab View Switcher
   document.querySelectorAll('.viz-tab-btn').forEach(tab => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.viz-tab-btn').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      activeView = tab.getAttribute('data-view');
-      renderActiveView();
+      selectTab(tab.dataset.view);
     });
   });
 
@@ -233,28 +235,28 @@ export function renderPlayground() {
   checkBtn.addEventListener('click', executeCheck);
 
   function executeCheck() {
-    const raw = editor.value.trim();
-    if (!raw) {
-      vizViewport.innerHTML = '<div style="padding: 24px; color: var(--invalid); font-family: var(--font-mono);">No history entered yet. Pick an example above or paste your JSONL history to begin.</div>';
-      return;
-    }
-
-    if (!isLoaded()) {
-      vizViewport.innerHTML = '<div style="padding: 24px; color: var(--accent); font-family: var(--font-mono);">WASM Engine is still loading...</div>';
-      return;
-    }
-
+    invalidate('Checking history…');
+    if (!isLoaded()) { invalidate('Checker unavailable; wait for loading or reload.'); return; }
     try {
-      parsedTransactions = parseJsonlToTransactions(raw);
-      lastCheckResult = checkHistory(raw);
-      renderActiveView();
+      const trace = inspectHistory(editor.value);
+      const result = checkHistory(trace.raw);
+      if (result.error || typeof result.valid !== 'boolean') throw new Error(result.message || 'Unexpected checker output.');
+      parsedTransactions = trace.transactions;
+      lastCheckResult = result;
+      const indeterminate = parsedTransactions.some(t => t.outcome === 'info');
+      summary.textContent = result.valid
+        ? (indeterminate ? 'No supported anomaly detected; indeterminate outcomes limit confidence.' : 'No supported anomaly detected in this trace.')
+        : 'Supported anomaly detected. Review the checker evidence below.';
+      copyReportBtn.disabled = false;
+      selectTab('report');
     } catch (err) {
-      vizViewport.innerHTML = `<div style="padding: 24px; color: var(--invalid); font-family: var(--font-mono);">Parser or Checker Error: ${escapeHtml(err.message)}</div>`;
+      invalidate('Check not completed: ' + err.message);
     }
   }
 
   // Clear Button
   clearBtn.addEventListener('click', () => {
+    generation++; description.textContent = ''; invalidate('Workspace cleared.');
     editor.value = '';
     lastCheckResult = null;
     parsedTransactions = [];
@@ -281,29 +283,30 @@ export function renderPlayground() {
         continue;
       }
       try {
-        const obj = JSON.parse(trimmed);
-        cleaned.push(JSON.stringify(obj));
+        JSON.parse(trimmed);
+        cleaned.push(trimmed);
       } catch (e) {
         cleaned.push(trimmed);
       }
     }
     editor.value = cleaned.join('\n');
-    updateEditorStats();
+    editor.dispatchEvent(new Event('input'));
   });
 
   // File Upload
   fileInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      editor.value = ev.target.result;
-      updateEditorStats();
-      sampleChips.querySelectorAll('.sample-chip').forEach(c => c.classList.remove('active'));
-      if (isLoaded()) executeCheck();
-    };
-    reader.readAsText(file);
+    const token = ++generation;
+    invalidate('Reading file…');
     fileInput.value = '';
+    if (file.size > MAX_BYTES) { invalidate('File exceeds the 1 MiB browser limit. Use the CLI.'); return; }
+    file.text().then(text => {
+      if (disposed || token !== generation) return;
+      editor.value = text;
+      editor.dispatchEvent(new Event('input'));
+      invalidate('File loaded. Review it and run check.');
+    }).catch(() => { if (!disposed && token === generation) invalidate('Unable to read file. Try another file.'); });
   });
 
   // Copy Markdown Report
@@ -319,7 +322,7 @@ export function renderPlayground() {
       await navigator.clipboard.writeText(md);
       copyReportBtn.innerHTML = `${icons.check} <span>Report Copied!</span>`;
       setTimeout(() => { copyReportBtn.innerHTML = `${icons.copy} <span>Copy Report</span>`; }, 2000);
-    } catch (e) {}
+    } catch (e) { summary.textContent = 'Clipboard unavailable. Select and copy the visible report instead.'; }
   });
 
   // View Renderer Router
@@ -340,24 +343,10 @@ export function renderPlayground() {
     const txns = parsedTransactions;
     const res = lastCheckResult;
     const cycleNodes = new Set();
-    const cycleEdges = [];
-
-    // Extract cycle witness if present
-    if (res.anomalies && res.anomalies.length > 0) {
-      for (const a of res.anomalies) {
-        if (Array.isArray(a.cycle)) {
-          for (let i = 0; i < a.cycle.length; i++) {
-            cycleNodes.add(a.cycle[i]);
-            if (i < a.cycle.length - 1) {
-              cycleEdges.push({ from: a.cycle[i], to: a.cycle[i + 1] });
-            }
-          }
-        }
-        if (Array.isArray(a.involved_txns)) {
-          a.involved_txns.forEach(t => cycleNodes.add(t));
-        }
-      }
-    }
+    const cycleEdges = witnessEdges(res.anomalies || []);
+    cycleEdges.forEach(e => { cycleNodes.add(e.from); cycleNodes.add(e.to); });
+    for (const a of res.anomalies || []) (a.involved_txns || []).forEach(id => cycleNodes.add(id));
+    if (txns.length > 80) { vizViewport.textContent = 'Graph omitted for more than 80 transactions. Use the report for evidence.'; return; }
 
     if (txns.length === 0) {
       vizViewport.innerHTML = '<div style="padding: 24px; color: var(--text-muted); font-family: var(--font-mono);">No transactions found in history to render.</div>';
@@ -365,7 +354,7 @@ export function renderPlayground() {
     }
 
     // Build synthesized edges from version orders & reads
-    const edges = synthesizeEdges(txns, cycleEdges);
+    const edges = cycleEdges;
 
     // Compute circular node layout
     const width = 560;
@@ -374,7 +363,7 @@ export function renderPlayground() {
     const centerY = height / 2;
     const radius = Math.min(width, height) * 0.35;
 
-    const nodeCoords = {};
+    const nodeCoords = Object.create(null);
     txns.forEach((t, i) => {
       const angle = (2 * Math.PI * i) / txns.length - Math.PI / 2;
       nodeCoords[t.id] = {
@@ -469,15 +458,15 @@ export function renderPlayground() {
         <div class="graph-legend">
           <div class="legend-key">
             <span class="legend-line ww"></span>
-            <span>ww (write-write)</span>
+            <span>Only checker-returned cycle edges</span>
           </div>
           <div class="legend-key">
             <span class="legend-line wr"></span>
-            <span>wr (write-read)</span>
+            <span>Nodes use completion indices</span>
           </div>
           <div class="legend-key">
             <span class="legend-line cycle"></span>
-            <span>Cycle Witness</span>
+            <span>Highlighted witness/involved transactions</span>
           </div>
         </div>
       </div>
@@ -502,13 +491,14 @@ export function renderPlayground() {
   // 2. Execution Timeline Waterfall (Swimlane concurrency view)
   function renderTimelineView() {
     const txns = parsedTransactions;
+    if (txns.length > 200) { vizViewport.textContent = 'Timeline omitted for more than 200 transactions. Use the report.'; return; }
     if (txns.length === 0) {
       vizViewport.innerHTML = '<div style="padding: 24px; color: var(--text-muted); font-family: var(--font-mono);">No timeline events to display.</div>';
       return;
     }
 
     // Group by process ID
-    const processes = {};
+    const processes = Object.create(null);
     let minTime = Infinity;
     let maxTime = -Infinity;
 
@@ -557,7 +547,7 @@ export function renderPlayground() {
       <div class="waterfall-container">
         <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px;">
           <span>t_start = ${minTime} ns</span>
-          <span>Relative Execution Timeline (Concurrent Client Swimlanes)</span>
+          <span>Schematic timeline (short intervals widened for visibility)</span>
           <span>t_end = ${maxTime} ns (&Delta; = ${timeSpan} ns)</span>
         </div>
         ${rowsHtml}
@@ -577,28 +567,28 @@ export function renderPlayground() {
             ${isValid ? icons.checkCircle : icons.alertTriangle}
           </div>
           <div>
-            <div class="verdict-tag">${isValid ? 'VALID HISTORY' : 'ISOLATION VIOLATIONS DETECTED'}</div>
+            <div class="verdict-tag">${isValid ? 'NO SUPPORTED ANOMALY DETECTED' : 'ISOLATION VIOLATIONS DETECTED'}</div>
             <div class="verdict-sub">
-              ${isValid ? 'Adya Weak Consistency & PL-3 Invariants Satisfied. Acyclic Dependency Graph.' : 'Non-trivial Strongly Connected Component found in dependency graph.'}
+              ${isValid ? 'This verdict applies only to the supported checks on this observed trace.' : 'Review the engine-returned anomaly descriptions and witnesses.'}
             </div>
           </div>
         </div>
         <span class="anomaly-badge ${isValid ? 'badge-clean' : 'badge-g0'}">
-          ${isValid ? 'STRICT SERIAL' : (res.anomalies ? `${res.anomalies.length} VIOLATION(S)` : 'INVALID')}
+          ${isValid ? 'TRACE CHECKED' : (res.anomalies ? `${res.anomalies.length} VIOLATION(S)` : 'INVALID')}
         </span>
       </div>
 
       <div class="summary-pills">
-        <div class="sum-pill">Transactions: <span>${res.transaction_count ?? parsedTransactions.length}</span></div>
-        <div class="sum-pill">Committed: <span style="color: var(--valid);">${res.ok_count ?? 0}</span></div>
-        <div class="sum-pill">Aborted: <span style="color: var(--invalid);">${res.fail_count ?? 0}</span></div>
-        <div class="sum-pill">Indeterminate: <span>${res.info_count ?? 0}</span></div>
-        <div class="sum-pill">Distinct Keys: <span>${res.key_count ?? 'N/A'}</span></div>
+        <div class="sum-pill">Transactions: <span>${res.stats?.transactions ?? parsedTransactions.length}</span></div>
+        <div class="sum-pill">Committed: <span style="color: var(--valid);">${res.stats?.ok ?? 0}</span></div>
+        <div class="sum-pill">Aborted: <span style="color: var(--invalid);">${res.stats?.fail ?? 0}</span></div>
+        <div class="sum-pill">Indeterminate: <span>${res.stats?.info ?? 0}</span></div>
+        <div class="sum-pill">Distinct Keys: <span>${res.stats?.keys ?? 'N/A'}</span></div>
       </div>
     `;
 
     if (res.anomalies && res.anomalies.length > 0) {
-      html += `<div style="padding: 16px 20px 8px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Isolation Anomalies Proved by Cycle Witnesses:</div>`;
+      html += `<div style="padding: 16px 20px 8px; font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;">Checker-returned anomaly evidence:</div>`;
 
       res.anomalies.forEach((a, idx) => {
         const typeStr = a.type || `Anomaly #${idx + 1}`;
@@ -610,12 +600,12 @@ export function renderPlayground() {
               <span class="anomaly-class-title">
                 <span class="anomaly-badge ${badgeClass}">${escapeHtml(typeStr)}</span>
               </span>
-              <span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted);">Adya Invariant Violated</span>
+              <span style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted);">Engine finding</span>
             </div>
             <p class="anomaly-desc-text">${escapeHtml(a.description || 'Observed execution order violates serial dependency semantics.')}</p>
             ${a.cycle ? `
-              <div style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">Minimal Cycle Witness:</div>
-              <div class="witness-block">${escapeHtml(Array.isArray(a.cycle) ? a.cycle.map(t => `T${t}`).join(' → ') : JSON.stringify(a.cycle))}</div>
+              <div style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px;">Returned Cycle Witness:</div>
+              <div class="witness-block">${escapeHtml(Array.isArray(a.cycle) ? a.cycle.map(t => `T${t}`).join(' → ') : String(a.cycle))}</div>
             ` : ''}
             ${a.involved_txns ? `
               <div style="margin-top: 8px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-muted);">
@@ -629,9 +619,9 @@ export function renderPlayground() {
       html += `
         <div style="padding: 32px 24px; text-align: center; color: var(--text-secondary);">
           <div style="margin-bottom: 12px; color: var(--valid);">${icons.checkCircle}</div>
-          <h3 style="font-size: 1.1rem; margin-bottom: 6px;">Zero Isolation Anomalies</h3>
+          <h3 style="font-size: 1.1rem; margin-bottom: 6px;">No supported anomaly detected</h3>
           <p style="font-size: 0.84rem; max-width: 440px; margin: 0 auto;">
-            The transaction trace satisfies all Adya Weak Consistency invariants (G0, G1a, G1b, G1c) and Elle list-append version order consistency.
+            This does not certify serializability or prove the database bug-free.
           </p>
         </div>
       `;
@@ -648,143 +638,11 @@ export function renderPlayground() {
     return 'badge-data';
   }
 
-  // Parse JSONL string into structured transactions for graph & waterfall
-  function parseJsonlToTransactions(raw) {
-    const lines = raw.split('\n');
-    const txnsByProcess = {};
-    const completedTxns = [];
-    let txnIdCounter = 0;
-
-    lines.forEach(line => {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) return;
-
-      try {
-        const ev = JSON.parse(trimmed);
-        const pid = ev.process ?? 0;
-
-        if (ev.type === 'invoke') {
-          txnsByProcess[pid] = {
-            id: txnIdCounter++,
-            process: pid,
-            startTime: ev.time ?? 0,
-            endTime: (ev.time ?? 0) + 100,
-            outcome: 'pending',
-            ops: parseMicroOps(ev.value)
-          };
-        } else if (ev.type === 'ok' || ev.type === 'fail' || ev.type === 'info') {
-          if (txnsByProcess[pid]) {
-            const cur = txnsByProcess[pid];
-            cur.endTime = ev.time ?? (cur.startTime + 100);
-            cur.outcome = ev.type;
-            if (ev.value) {
-              // Update with observed read values
-              cur.ops = parseMicroOps(ev.value);
-            }
-            completedTxns.push(cur);
-            delete txnsByProcess[pid];
-          } else {
-            // Standalone completion event
-            completedTxns.push({
-              id: txnIdCounter++,
-              process: pid,
-              startTime: ev.time ?? 0,
-              endTime: ev.time ?? 100,
-              outcome: ev.type,
-              ops: parseMicroOps(ev.value)
-            });
-          }
-        }
-      } catch (err) {}
-    });
-
-    // Append any uncompleted invocations
-    Object.values(txnsByProcess).forEach(t => completedTxns.push(t));
-    return completedTxns;
-  }
-
-  function parseMicroOps(val) {
-    if (!Array.isArray(val)) return [];
-    return val.map(item => {
-      if (!Array.isArray(item)) return { op: 'unknown', key: '?', val: null };
-      return {
-        op: item[0] === 'r' ? 'read' : item[0],
-        key: item[1],
-        val: item[2]
-      };
-    });
-  }
-
-  // Synthesize edges between transactions
-  function synthesizeEdges(txns, cycleEdges) {
-    const edges = [];
-    const edgeKeySet = new Set();
-
-    // Add cycle witness edges explicitly
-    cycleEdges.forEach(ce => {
-      const k = `${ce.from}->${ce.to}`;
-      if (!edgeKeySet.has(k)) {
-        edgeKeySet.add(k);
-        edges.push({ from: ce.from, to: ce.to, type: 'ww', isCycle: true });
-      }
-    });
-
-    // Add ww and wr edges based on key operations
-    const writesByKey = {};
-    txns.forEach(t => {
-      t.ops.forEach(op => {
-        if (op.op === 'append') {
-          if (!writesByKey[op.key]) writesByKey[op.key] = [];
-          writesByKey[op.key].push(t.id);
-        }
-      });
-    });
-
-    // Write-Write edges
-    Object.keys(writesByKey).forEach(k => {
-      const writers = writesByKey[k];
-      for (let i = 0; i < writers.length - 1; i++) {
-        const u = writers[i];
-        const v = writers[i + 1];
-        const key = `${u}->${v}`;
-        if (u !== v && !edgeKeySet.has(key)) {
-          edgeKeySet.add(key);
-          edges.push({ from: u, to: v, type: 'ww', isCycle: false });
-        }
-      }
-    });
-
-    // Write-Read edges
-    txns.forEach(reader => {
-      reader.ops.forEach(op => {
-        if (op.op === 'read' && Array.isArray(op.val)) {
-          op.val.forEach(readVal => {
-            // Find who wrote this value
-            txns.forEach(writer => {
-              if (writer.id !== reader.id) {
-                const wroteIt = writer.ops.some(o => o.op === 'append' && o.key === op.key && o.val === readVal);
-                if (wroteIt) {
-                  const key = `${writer.id}->${reader.id}`;
-                  if (!edgeKeySet.has(key)) {
-                    edgeKeySet.add(key);
-                    edges.push({ from: writer.id, to: reader.id, type: 'wr', isCycle: false });
-                  }
-                }
-              }
-            });
-          });
-        }
-      });
-    });
-
-    return edges;
-  }
-
   function generateMarkdownReport(res, txns) {
-    let md = `# IsoCheck Verification Report\n\n`;
-    md += `**Verdict:** ${res.valid ? 'VALID (Strict Serial)' : 'VIOLATION DETECTED'}\n`;
-    md += `**Transactions:** ${res.transaction_count ?? txns.length}\n`;
-    md += `**Committed (ok):** ${res.ok_count ?? 0} | **Aborted (fail):** ${res.fail_count ?? 0}\n\n`;
+    let md = `# IsoCheck Trace Report\n\n`;
+    md += `**Verdict:** ${res.valid ? 'NO SUPPORTED ANOMALY DETECTED' : 'VIOLATION DETECTED'}\n`;
+    md += `**Transactions:** ${res.stats?.transactions ?? txns.length}\n`;
+    md += `**Committed (ok):** ${res.stats?.ok ?? 0} | **Aborted (fail):** ${res.stats?.fail ?? 0} | **Indeterminate:** ${res.stats?.info ?? 0}\n\n`;
 
     if (res.anomalies && res.anomalies.length > 0) {
       md += `## Isolation Violations (${res.anomalies.length})\n\n`;
@@ -800,7 +658,7 @@ export function renderPlayground() {
         md += `\n`;
       });
     } else {
-      md += `*No cycles or Adya isolation anomalies detected.*\n`;
+      md += `*No supported anomaly detected in this observed trace; not a database certification.*\n`;
     }
 
     md += `\n---\n*Generated by IsoCheck C++20 / WebAssembly Engine*\n`;
@@ -815,6 +673,7 @@ export function renderPlayground() {
 
   // Return router cleanup function
   return () => {
+    disposed = true; generation++;
     onStatusChange(null);
   };
 }
