@@ -82,7 +82,9 @@ def run_campaign(
                 logger.error(f"Failed to parse checker output: {check_proc.stdout}\nStderr: {check_proc.stderr}")
                 check_data = {
                     "valid": False,
-                    "anomalies": [{"type": "checker_crash", "description": str(e)}],
+                    "status": "checker-error",
+                    "message": str(e),
+                    "anomalies": [],
                     "stats": {"transactions": len(history) // 2}
                 }
 
@@ -90,6 +92,8 @@ def run_campaign(
                 "run": i + 1,
                 "seed": seed,
                 "valid": check_data.get("valid", False),
+                "status": check_data.get("status", "valid" if check_data.get("valid") else "invalid"),
+                "message": check_data.get("message", ""),
                 "stats": check_data.get("stats", {}),
                 "anomalies": [a.get("type") for a in check_data.get("anomalies", [])],
                 "anomaly_details": check_data.get("anomalies", []),
@@ -98,7 +102,9 @@ def run_campaign(
             }
             results[level].append(run_result)
 
-            status_str = "CLEAN" if run_result["valid"] else f"ANOMALIES: {','.join(run_result['anomalies'])}"
+            status_str = run_result["status"].upper()
+            if run_result["status"] == "invalid":
+                status_str += ": " + ",".join(run_result["anomalies"])
             logger.info(f"  -> Run {i+1} Result: {status_str}")
 
     return results
@@ -108,13 +114,14 @@ def print_summary_table(results: Dict[str, List[Dict[str, Any]]]):
     print("\n" + "=" * 95)
     print("                              PHASE 1 ACCEPTANCE CAMPAIGN SUMMARY")
     print("=" * 95)
-    print(f"{'Isolation Level':<18} | {'Runs':<5} | {'Clean':<5} | {'Anom':<5} | {'Total OK':<9} | {'Fail (Abort)':<13} | {'Info':<5} | {'Anomalies'}")
+    print(f"{'Isolation Level':<18} | {'Runs':<5} | {'Clean':<5} | {'Anom':<5} | {'Unresolved':<10} | {'Total OK':<9} | {'Fail (Abort)':<13} | {'Info':<5} | {'Anomalies'}")
     print("-" * 95)
 
     for level, runs in results.items():
         total = len(runs)
         clean = sum(1 for r in runs if r["valid"])
-        anomalous = total - clean
+        anomalous = sum(1 for r in runs if r.get("status", "valid" if r["valid"] else "invalid") == "invalid")
+        unresolved = total - clean - anomalous
         total_ok = sum(r["stats"].get("ok", 0) for r in runs)
         total_fail = sum(r["stats"].get("fail", 0) for r in runs)
         total_info = sum(r["stats"].get("info", 0) for r in runs)
@@ -122,7 +129,7 @@ def print_summary_table(results: Dict[str, List[Dict[str, Any]]]):
         for r in runs:
             types_observed.update(r["anomalies"])
         types_str = ", ".join(sorted(types_observed)) if types_observed else "None"
-        print(f"{level:<18} | {total:<5} | {clean:<5} | {anomalous:<5} | {total_ok:<9} | {total_fail:<13} | {total_info:<5} | {types_str}")
+        print(f"{level:<18} | {total:<5} | {clean:<5} | {anomalous:<5} | {unresolved:<10} | {total_ok:<9} | {total_fail:<13} | {total_info:<5} | {types_str}")
         sqlstate_counts = {
             "40001": {"fail": 0, "info": 0},
             "40P01": {"fail": 0, "info": 0},

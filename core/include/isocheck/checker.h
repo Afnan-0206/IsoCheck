@@ -60,15 +60,17 @@ struct Anomaly {
 
 /// The verdict: summary of all anomalies found in a history.
 struct CheckResult {
-    bool valid;  // true if no anomalies found
+    bool valid = false;  // true only for a definitive supported clean result
+    std::string status = "inconclusive"; // valid, invalid, invalid-input, inconclusive
+    std::string message;
     std::vector<Anomaly> anomalies;
 
     // Statistics
-    size_t transaction_count;
-    size_t ok_count;
-    size_t fail_count;
-    size_t info_count;
-    size_t key_count;
+    size_t transaction_count = 0;
+    size_t ok_count = 0;
+    size_t fail_count = 0;
+    size_t info_count = 0;
+    size_t key_count = 0;
 };
 
 /// Serialize CheckResult to JSON for CLI output.

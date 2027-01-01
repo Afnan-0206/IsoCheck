@@ -40,6 +40,8 @@ void to_json(nlohmann::json& j, const Anomaly& a) {
 void to_json(nlohmann::json& j, const CheckResult& r) {
     j = nlohmann::json{
         {"valid", r.valid},
+        {"status", r.status},
+        {"message", r.message},
         {"anomalies", r.anomalies},
         {"stats", {
             {"transactions", r.transaction_count},
@@ -290,7 +292,7 @@ static std::vector<Anomaly> check_g1b(
 
 CheckResult check(const History& history) {
     CheckResult result;
-    result.valid = true;
+
 
     // --- Step 1: Count raw op types ---
     result.ok_count = 0;
@@ -302,6 +304,20 @@ CheckResult check(const History& history) {
         else if (op.type == OpType::kInfo) ++result.info_count;
     }
 
+    auto validation = validate_history(history);
+    if (!validation.error.empty()) {
+        result.status = "invalid-input";
+        result.message = validation.error;
+        return result;
+    }
+    if (validation.interrupted || result.info_count > 0 || result.ok_count == 0) {
+        result.message = validation.interrupted ? "One or more invocations have no completion." :
+            result.info_count > 0 ? "Indeterminate completions prevent a definitive verdict." :
+            "No committed transaction observed.";
+        result.transaction_count = result.ok_count + result.info_count;
+        return result;
+    }
+    result.valid = true;
     // --- Step 2: Extract transactions ---
     auto txns = extract_transactions(history);
     result.transaction_count = txns.size();
@@ -422,6 +438,7 @@ CheckResult check(const History& history) {
         }
     }
 
+    result.status = result.valid ? "valid" : "invalid";
     return result;
 }
 

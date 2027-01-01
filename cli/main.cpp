@@ -53,7 +53,14 @@ int main(int argc, char* argv[]) {
             history = isocheck::parse_history_stream(file);
         }
     } catch (const std::exception& e) {
-        std::cerr << "Error parsing history: " << e.what() << "\n";
+        if (json_output) {
+            isocheck::CheckResult r;
+            r.status = "invalid-input";
+            r.message = e.what();
+            std::cout << nlohmann::json(r).dump(2) << "\n";
+        } else {
+            std::cerr << "INVALID INPUT: " << e.what() << "\n";
+        }
         return 2;
     }
 
@@ -63,7 +70,8 @@ int main(int argc, char* argv[]) {
         nlohmann::json j = result;
         std::cout << j.dump(2) << "\n";
     } else {
-        std::cout << "IsoCheck Result: " << (result.valid ? "VALID" : "INVALID") << "\n";
+        std::cout << "IsoCheck Result: " << (result.status == "invalid-input" ? "INVALID INPUT" : result.status == "inconclusive" ? "INCONCLUSIVE" : result.valid ? "VALID" : "INVALID") << "\n";
+        if (!result.message.empty()) std::cout << "  " << result.message << "\n";
         std::cout << "  Transactions: " << result.transaction_count
                   << " (ok=" << result.ok_count
                   << ", fail=" << result.fail_count
@@ -117,5 +125,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    if (result.status == "invalid-input") return 2;
+    if (result.status == "inconclusive") return 3;
     return result.valid ? 0 : 1;
 }

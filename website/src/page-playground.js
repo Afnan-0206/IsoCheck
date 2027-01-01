@@ -240,12 +240,12 @@ export function renderPlayground() {
     try {
       const trace = inspectHistory(editor.value);
       const result = checkHistory(trace.raw);
-      if (result.error || typeof result.valid !== 'boolean') throw new Error(result.message || 'Unexpected checker output.');
+      if (result.error || typeof result.valid !== 'boolean' || result.status === 'invalid-input') throw new Error(result.message || 'Unexpected checker output.');
       parsedTransactions = trace.transactions;
       lastCheckResult = result;
-      const indeterminate = parsedTransactions.some(t => t.outcome === 'info');
-      summary.textContent = result.valid
-        ? (indeterminate ? 'No supported anomaly detected; indeterminate outcomes limit confidence.' : 'No supported anomaly detected in this trace.')
+      summary.textContent = result.status === 'inconclusive'
+        ? 'Inconclusive: ' + result.message
+        : result.valid ? 'No supported anomaly detected in this trace.'
         : 'Supported anomaly detected. Review the checker evidence below.';
       copyReportBtn.disabled = false;
       selectTab('report');
@@ -559,22 +559,23 @@ export function renderPlayground() {
   function renderReportView() {
     const res = lastCheckResult;
     const isValid = res.valid;
+    const inconclusive = res.status === "inconclusive";
 
     let html = `
-      <div class="verdict-banner ${isValid ? 'valid' : 'invalid'}">
+      <div class="verdict-banner ${inconclusive ? 'inconclusive' : isValid ? 'valid' : 'invalid'}">
         <div class="verdict-main">
           <div class="verdict-icon">
             ${isValid ? icons.checkCircle : icons.alertTriangle}
           </div>
           <div>
-            <div class="verdict-tag">${isValid ? 'NO SUPPORTED ANOMALY DETECTED' : 'ISOLATION VIOLATIONS DETECTED'}</div>
+            <div class="verdict-tag">${inconclusive ? 'INCONCLUSIVE' : isValid ? 'NO SUPPORTED ANOMALY DETECTED' : 'ISOLATION VIOLATIONS DETECTED'}</div>
             <div class="verdict-sub">
-              ${isValid ? 'This verdict applies only to the supported checks on this observed trace.' : 'Review the engine-returned anomaly descriptions and witnesses.'}
+              ${inconclusive ? 'The trace is insufficient for a definitive verdict.' : isValid ? 'This verdict applies only to the supported checks on this observed trace.' : 'Review the engine-returned anomaly descriptions and witnesses.'}
             </div>
           </div>
         </div>
-        <span class="anomaly-badge ${isValid ? 'badge-clean' : 'badge-g0'}">
-          ${isValid ? 'TRACE CHECKED' : (res.anomalies ? `${res.anomalies.length} VIOLATION(S)` : 'INVALID')}
+        <span class="anomaly-badge ${inconclusive ? 'badge-data' : isValid ? 'badge-clean' : 'badge-g0'}">
+          ${inconclusive ? 'INSUFFICIENT EVIDENCE' : isValid ? 'TRACE CHECKED' : (res.anomalies ? `${res.anomalies.length} VIOLATION(S)` : 'INVALID')}
         </span>
       </div>
 
@@ -615,6 +616,8 @@ export function renderPlayground() {
           </div>
         `;
       });
+    } else if (inconclusive) {
+      html += '<p>Provide a complete history with known outcomes before drawing a conclusion.</p>';
     } else if (isValid) {
       html += `
         <div style="padding: 32px 24px; text-align: center; color: var(--text-secondary);">
@@ -640,7 +643,7 @@ export function renderPlayground() {
 
   function generateMarkdownReport(res, txns) {
     let md = `# IsoCheck Trace Report\n\n`;
-    md += `**Verdict:** ${res.valid ? 'NO SUPPORTED ANOMALY DETECTED' : 'VIOLATION DETECTED'}\n`;
+    md += `**Verdict:** ${res.status === 'inconclusive' ? 'INCONCLUSIVE' : res.valid ? 'NO SUPPORTED ANOMALY DETECTED' : 'VIOLATION DETECTED'}\n`;
     md += `**Transactions:** ${res.stats?.transactions ?? txns.length}\n`;
     md += `**Committed (ok):** ${res.stats?.ok ?? 0} | **Aborted (fail):** ${res.stats?.fail ?? 0} | **Indeterminate:** ${res.stats?.info ?? 0}\n\n`;
 
@@ -657,6 +660,8 @@ export function renderPlayground() {
         }
         md += `\n`;
       });
+    } else if (res.status === 'inconclusive') {
+      md += `*Inconclusive: ${res.message}*\n`;
     } else {
       md += `*No supported anomaly detected in this observed trace; not a database certification.*\n`;
     }

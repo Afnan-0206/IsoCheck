@@ -22,10 +22,10 @@ std::string check_history_wasm(const std::string& jsonl_input) {
         to_json(j, result);
         return j.dump(2);
     } catch (const std::exception& e) {
-        nlohmann::json err;
-        err["error"] = true;
-        err["message"] = std::string(e.what());
-        return err.dump(2);
+        CheckResult result;
+        result.status = "invalid-input";
+        result.message = e.what();
+        return nlohmann::json(result).dump(2);
     }
 }
 

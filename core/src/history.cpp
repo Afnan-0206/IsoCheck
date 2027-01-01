@@ -1,12 +1,22 @@
 #include "isocheck/history.h"
 
 #include <sstream>
+#include <limits>
+#include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
 
 namespace isocheck {
 
 // --- MicroOp JSON ---
+
+static int64_t exact_int64(const nlohmann::json& value) {
+    if (!value.is_number_integer() ||
+        (value.is_number_unsigned() && value.get<uint64_t>() > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()))) {
+        throw std::runtime_error("Expected signed 64-bit integer");
+    }
+    return value.get<int64_t>();
+}
 
 void to_json(nlohmann::json& j, const MicroOp& op) {
     if (op.type == MicroOpType::kAppend) {
@@ -21,27 +31,30 @@ void to_json(nlohmann::json& j, const MicroOp& op) {
 }
 
 void from_json(const nlohmann::json& j, MicroOp& op) {
-    if (!j.is_array() || j.size() < 2) {
-        throw std::runtime_error("MicroOp must be an array of at least 2 elements");
+    if (!j.is_array() || j.size() != 3) {
+        throw std::runtime_error("MicroOp must be an array of exactly 3 elements");
     }
 
     const auto& op_type = j[0].get<std::string>();
-    op.key = j[1].get<int64_t>();
+    op.key = exact_int64(j[1]);
 
     if (op_type == "append") {
         if (j.size() != 3) {
             throw std::runtime_error("append micro-op must have 3 elements");
         }
         op.type = MicroOpType::kAppend;
-        op.append_val = j[2].get<int64_t>();
+        op.append_val = exact_int64(j[2]);
         op.read_result = std::nullopt;
     } else if (op_type == "r") {
         op.type = MicroOpType::kRead;
         op.append_val = 0;
-        if (j.size() < 3 || j[2].is_null()) {
+        if (j[2].is_null()) {
             op.read_result = std::nullopt;
         } else {
-            op.read_result = j[2].get<std::vector<int64_t>>();
+            if (!j[2].is_array()) throw std::runtime_error("Read result must be null or array");
+            std::vector<int64_t> values;
+            for (const auto& value : j[2]) values.push_back(exact_int64(value));
+            op.read_result = std::move(values);
         }
     } else {
         throw std::runtime_error("Unknown micro-op type: " + op_type);
@@ -81,12 +94,12 @@ void to_json(nlohmann::json& j, const Op& op) {
 }
 
 void from_json(const nlohmann::json& j, Op& op) {
-    op.index = j.at("index").get<int64_t>();
+    op.index = exact_int64(j.at("index"));
     op.type = parse_op_type(j.at("type").get<std::string>());
-    op.process = j.at("process").get<int64_t>();
+    op.process = exact_int64(j.at("process"));
     op.f = j.at("f").get<std::string>();
     op.value = j.at("value").get<std::vector<MicroOp>>();
-    op.time = j.at("time").get<int64_t>();
+    op.time = exact_int64(j.at("time"));
 }
 
 // --- Parsing ---
@@ -104,7 +117,8 @@ History parse_history_stream(std::istream& in) {
     while (std::getline(in, line)) {
         ++line_num;
         // Skip empty lines and comments
-        if (line.empty() || line[0] == '#') continue;
+        auto first = line.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos || line[first] == '#') continue;
 
         try {
             auto j = nlohmann::json::parse(line);
@@ -119,7 +133,47 @@ History parse_history_stream(std::istream& in) {
     return history;
 }
 
+HistoryValidation validate_history(const History& history) {
+    std::optional<int64_t> previous_index;
+    std::unordered_map<int64_t, int64_t> last_times;
+    std::unordered_map<int64_t, const Op*> pending;
+    for (const auto& op : history.ops) {
+        auto invalid = [&](const std::string& message) {
+            return HistoryValidation{"Event " + std::to_string(op.index) + ": " + message, false};
+        };
+        if (previous_index && op.index <= *previous_index) return invalid("indices must be unique and strictly increasing");
+        previous_index = op.index;
+        if (op.f != "txn") return invalid("unsupported operation family");
+        auto previous_time = last_times.find(op.process);
+        if (previous_time != last_times.end() && op.time < previous_time->second) return invalid("process time goes backwards");
+        last_times[op.process] = op.time;
+        if (op.type == OpType::kInvoke) {
+            if (op.value.empty()) return invalid("empty invocation");
+            if (pending.count(op.process)) return invalid("duplicate pending invocation");
+            pending[op.process] = &op;
+        } else {
+            auto it = pending.find(op.process);
+            if (it == pending.end()) return invalid("completion without matching invocation");
+            const auto& plan = it->second->value;
+            if (op.value.size() > plan.size() ||
+                (op.type == OpType::kOk && op.value.size() != plan.size())) return invalid("completion operation count does not match plan");
+            for (size_t i = 0; i < op.value.size(); ++i) {
+                const auto& a = plan[i];
+                const auto& b = op.value[i];
+                if (a.type != b.type || a.key != b.key ||
+                    (a.type == MicroOpType::kAppend && a.append_val != b.append_val)) return invalid("completion does not match invocation prefix");
+            }
+            pending.erase(it);
+        }
+    }
+    return {"", !pending.empty()};
+}
+
 std::vector<Transaction> extract_transactions(const History& history) {
+    auto validation = validate_history(history);
+    if (!validation.error.empty() || validation.interrupted) {
+        throw std::runtime_error(validation.error.empty() ? "Incomplete history" : validation.error);
+    }
     // Map from process id to the pending invoke op for that process.
     // Invariant: at most one pending invoke per process at a time.
     std::unordered_map<int64_t, const Op*> pending;
@@ -127,16 +181,13 @@ std::vector<Transaction> extract_transactions(const History& history) {
 
     for (const auto& op : history.ops) {
         if (op.type == OpType::kInvoke) {
-            // Record the invoke. If there's already a pending invoke for
-            // this process, the history is malformed, but we handle it
-            // gracefully by overwriting (the previous invoke had no response).
+            // Structural validation has already checked the pairing.
             pending[op.process] = &op;
         } else {
             // This is a completion (ok/fail/info). Find the matching invoke.
             auto it = pending.find(op.process);
             if (it == pending.end()) {
-                // Completion without a matching invoke — skip.
-                continue;
+                throw std::logic_error("Validated completion lost its invocation");
             }
 
             const Op* invoke = it->second;

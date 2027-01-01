@@ -4,7 +4,8 @@ export const MAX_BYTES = 1024 * 1024;
 export const MAX_EVENTS = 2000;
 export function inspectHistory(raw) {
   if (new TextEncoder().encode(raw).length > MAX_BYTES) throw new Error('History exceeds the 1 MiB browser limit. Use the CLI for larger traces.');
-  const pending = new Map(), indices = new Set(), transactions = [], lines = [];
+  const pending = new Map(), lastTimes = new Map(), transactions = [], lines = [];
+  let previousIndex;
   let events = 0;
   for (const [i, original] of raw.split(/\r?\n/).entries()) {
     const line = original.trim();
@@ -14,10 +15,12 @@ export function inspectHistory(raw) {
     try { e = JSON.parse(line); } catch { fail('Malformed JSON.'); }
     if (!e || typeof e !== 'object' || Array.isArray(e)) fail('Expected an event object.');
     if (!['index','process','time'].every(k => Number.isSafeInteger(e[k]))) fail('index, process and time must be safe integers; use the CLI for larger integers.');
-    if (indices.has(e.index)) fail('Duplicate event index.');
-    indices.add(e.index);
+    if (previousIndex !== undefined && e.index <= previousIndex) fail('Indices must be unique and strictly increasing.');
+    previousIndex = e.index;
+    if (lastTimes.has(e.process) && e.time < lastTimes.get(e.process)) fail('Process time goes backwards.');
+    lastTimes.set(e.process,e.time);
     if (!['invoke','ok','fail','info'].includes(e.type) || e.f !== 'txn') fail('Expected a txn event with invoke, ok, fail or info type.');
-    if (!Array.isArray(e.value) || !e.value.length) fail('Expected at least one micro-operation.');
+    if (!Array.isArray(e.value) || (e.type === 'invoke' && !e.value.length)) fail('Expected at least one micro-operation.');
     for (const op of e.value) {
       if (!Array.isArray(op) || op.length !== 3 || !Number.isSafeInteger(op[1])) fail('Expected [operation, integer key, value].');
       if (op[0] === 'append') { if (!Number.isSafeInteger(op[2])) fail('Append value must be a safe integer.'); }
@@ -33,13 +36,13 @@ export function inspectHistory(raw) {
       const start = pending.get(e.process);
       if (!start) fail('Completion has no matching invocation.');
       if (e.time < start.time) fail('Completion precedes invocation.');
-      if (start.value.length !== e.value.length || start.value.some((op,j) => op[0] !== e.value[j][0] || op[1] !== e.value[j][1] || (op[0] === 'append' && op[2] !== e.value[j][2]))) fail('Invocation and completion operations differ.');
+      if (e.value.length > start.value.length || (e.type === 'ok' && start.value.length !== e.value.length) || e.value.some((op,j) => op[0] !== start.value[j][0] || op[1] !== start.value[j][1] || (op[0] === 'append' && op[2] !== start.value[j][2]))) fail('Invocation and completion operations differ.');
       pending.delete(e.process);
       transactions.push({id:e.index,process:e.process,startTime:start.time,endTime:e.time,outcome:e.type,ops:e.value.map(([op,key,val])=>({op:op==='r'?'read':op,key,val}))});
     }
   }
-  if (pending.size) throw new Error('Insufficient trace: one or more invocations have no completion.');
-  if (!transactions.some(t=>t.outcome==='ok' || t.outcome==='info')) throw new Error('Insufficient trace: include at least one completed ok or indeterminate transaction.');
+  // The checker returns a structured inconclusive verdict for empty,
+  // interrupted, failed-only, and unknown-outcome traces.
   return {raw:lines.join('\n'),transactions};
 }
 
