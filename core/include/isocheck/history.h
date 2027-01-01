@@ -63,7 +63,7 @@ enum class OpType {
 };
 
 /// A single operation in the history log.
-/// Each invoke has a corresponding ok/fail/info with the same process+index.
+/// Each invoke has a corresponding ok/fail/info with the same process (distinct event indices).
 ///
 /// Invariant: index is globally unique and monotonically increasing.
 /// Invariant: time is in nanoseconds (monotonic clock, not wall clock).
@@ -132,6 +132,14 @@ History parse_history_stream(std::istream& in);
 /// Including them would create false dependency edges. However, we DO
 /// check if any "ok" transaction read values written by a "fail" transaction
 /// (that's G1a — aborted read), which is done separately in the checker.
+// Validate structural invariants before attempting extraction. An unfinished
+// invocation is structurally readable but insufficient for a definitive result.
+struct HistoryValidation {
+    std::string error;
+    bool interrupted = false;
+};
+HistoryValidation validate_history(const History& history);
+
 std::vector<Transaction> extract_transactions(const History& history);
 
 }  // namespace isocheck

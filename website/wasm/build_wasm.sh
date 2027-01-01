@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 OUT_DIR="$SCRIPT_DIR/../public/wasm"
 
-source /home/hp/emsdk/emsdk_env.sh 2>/dev/null
+command -v em++ >/dev/null || { echo "Activate the Emscripten SDK first." >&2; exit 1; }
 
 mkdir -p "$OUT_DIR"
 
@@ -35,7 +35,7 @@ INCLUDE_DIRS+=("-I$JSON_INCLUDE")
 
 echo "Compiling IsoCheck to WebAssembly..."
 em++ \
-    -std=c++20 \
+    -std=c++20 -fexceptions \
     -O2 \
     -s WASM=1 \
     -s MODULARIZE=1 \

@@ -1963,3 +1963,13 @@ body::before{display:none}
 .sample-bar-label{font-family:var(--font-sans);font-weight:650;letter-spacing:0;text-transform:none}
 .nav-telemetry-pill{display:none}
 @media(max-width:760px){.nav-inner{padding:0 14px}.nav-brand-group{gap:6px}.nav-version-chip{display:none}.nav-btn-playground{display:none!important}.nav-actions{margin-left:auto}.nav-toggle{display:flex!important}.footer-bottom-right{flex-wrap:wrap;justify-content:center}.verdict-banner{flex-wrap:wrap}.check-steps{gap:6px}.check-steps>div{padding:10px 12px}.editor-textarea{min-height:230px}.workspace-title-group h1{font-size:2rem}}
+
+/* Uncertain evidence is neither a successful check nor a known violation. */
+.verdict-banner.inconclusive {
+  background: var(--bg-secondary);
+  border-color: var(--border-subtle);
+}
+.verdict-banner.inconclusive .verdict-icon {
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}

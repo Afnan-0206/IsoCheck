@@ -199,3 +199,25 @@ TEST(CheckerTest, SelfLoopNoEdge) {
     EXPECT_EQ(r.anomalies.size(), 0);
 }
 
+
+TEST(CheckerTest, MalformedAndUncertainHistoriesAreNotClean) {
+    const Op call{0, OpType::kInvoke, 0, "txn", {{MicroOpType::kAppend, 1, 10, std::nullopt}}, 10};
+    Op done = call; done.index = 1; done.type = OpType::kOk; done.time = 20;
+    EXPECT_EQ(check(History{{call, done}}).status, "valid");
+    for (const auto& h : std::vector<History>{{{done}}, {{call, call}}, {{call, done, done}}}) {
+        const auto result = check(h);
+        EXPECT_FALSE(result.valid);
+        EXPECT_EQ(result.status, "invalid-input");
+        EXPECT_TRUE(result.anomalies.empty());
+    }
+    EXPECT_EQ(check(History{{call}}).status, "inconclusive");
+    done.time = 9;
+    EXPECT_EQ(check(History{{call, done}}).status, "invalid-input");
+    done.time = 20; done.type = OpType::kInfo; done.value.clear();
+    auto unknown = check(History{{call, done}});
+    EXPECT_EQ(unknown.status, "inconclusive");
+    EXPECT_FALSE(unknown.valid);
+    EXPECT_TRUE(unknown.anomalies.empty());
+    done.type = OpType::kFail;
+    EXPECT_EQ(check(History{{call, done}}).status, "inconclusive");
+}
